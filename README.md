@@ -1,4 +1,4 @@
-# korzh-dancefloor-hunter 🕺
+# max-korzh-dancefloor-hunter 🕺
 
 Очень хочется попасть на концерт Макса Коржа в Стамбуле (3 июля 2027, Beşiktaş Tüpraş Stadyumu), причём именно на **танцпол**. Но билеты разлетелись почти сразу, и на официальном сайте теперь висит большое «SOLD OUT».
 
@@ -26,7 +26,7 @@
 3. Запустите:
 
 ```bash
-git clone <ссылка на этот репозиторий> && cd korzh-dancefloor-hunter
+git clone https://github.com/Toogreekz/max-korzh-dancefloor-hunter.git && cd max-korzh-dancefloor-hunter
 cp .env.example .env            # впишите TG_TOKEN и TG_CHAT_ID
 docker compose up -d --build
 docker compose run --rm monitor --test-notify   # должно прийти тестовое сообщение

@@ -1,58 +1,82 @@
-# Монитор билетов Max Korzh — Стамбул, 3 июля 2027
+# korzh-dancefloor-hunter 🕺
 
-Примерно раз в минуту (60 с ± 5–10 с, иногда раунд или отдельный сайт пропускается, после 403/429 сайт уходит в нарастающую паузу) проверяет продавцов с maxkorzh.asia и пишет в Telegram (и/или на почту), когда появляются билеты на танцпол: **General Admission** или **Golden Circle**.
+Очень хочется попасть на концерт Макса Коржа в Стамбуле (3 июля 2027, Beşiktaş Tüpraş Stadyumu), причём именно на **танцпол**. Но билеты разлетелись почти сразу, и на официальном сайте теперь висит большое «SOLD OUT».
 
-| Сайт | Как проверяется | Танцпол |
-|---|---|---|
-| maxkorzh.asia (официальный) | HTTP, ищет «SOLD OUT» / «распроданы» и ссылки на продавцов | тревога, если SOLD OUT пропал или вернулись ссылки на билеты |
-| iticket.com.tr | HTTP к `manifest.iticket.com.tr`; при очереди — через браузер | сектора 15630 (GA), 15629 (Golden Circle) + поиск по названию |
-| fanaticka.tr | HTTP к `api.fanaticka.eu` | при открытии продаж — поиск секторов по названию |
-| maxkorzh.fridayticket.com | браузер (patchright + Chrome под Xvfb), клик по Cloudflare Turnstile, перехват ответов виджета | сектора 201 (GA), 210 (Golden Circle). ⚠️ С IP дата-центра Turnstile не проходит, по умолчанию выключен |
-| passo.com.tr | браузер держит открытую страницу и раз в минуту запрашивает `geteventdetails` | категории с GA / Golden Circle / Saha в названии; Cloudflare может блокировать IP |
+Билеты иногда возвращают: кто-то не смог поехать, кто-то не оплатил бронь, организаторы добавили ещё партию. Ловить такие моменты руками нереально, поэтому этот бот делает это за меня: примерно раз в минуту заглядывает на сайты продажи и сразу пишет в Telegram, если на танцполе что-то появилось.
 
-## Уведомления
-По умолчанию `ONLY_FLOOR=1`: приходят только сообщения о танцполе. Вместе с первым сообщением (и с каждым напоминанием) сохраняется снимок страницы в `data/snapshots/` (HTML + PNG + PDF), PDF отправляется в Telegram. Хранятся последние `SNAPSHOT_KEEP` файлов.
+Шансов немного, но вдруг повезёт! 🤞
 
-- 🔥 танцпол появился; пока он в продаже, напоминание раз в `REMIND_EVERY_SEC` (по умолчанию 1 час);
-- ❌ танцпол снова пропал;
-- ℹ️ продажи на сайте открылись, но танцпола нет;
-- ⚠️ сайт не проверяется `FAILS_BEFORE_ALERT` раз подряд, ✅ проверка снова работает;
-- сообщение при запуске и раз в сутки «я жив» с текущей сводкой.
+## Что он делает
 
-## Настройка Telegram
-1. В @BotFather: `/newbot` → получите токен.
-2. Напишите своему боту любое сообщение, затем откройте `https://api.telegram.org/bot<TOKEN>/getUpdates` и возьмите `chat.id`.
-3. Пропишите `TG_TOKEN` и `TG_CHAT_ID` в `.env`.
+- Примерно раз в минуту проверяет:
+  - **maxkorzh.asia** — официальный сайт. Если пропадёт надпись «SOLD OUT» или снова появятся ссылки на билеты, придёт тревога;
+  - **iticket.com.tr**, **fanaticka.tr**, **passo.com.tr** — смотрит, появились ли в продаже *General Admission* или *Golden Circle*;
+  - **fridayticket** тоже умеет проверять, но с серверного IP не проходит проверку «вы не робот», поэтому по умолчанию выключен.
+- Если танцпол появился, сразу пишет в Telegram: «🔥 ТАНЦПОЛ В ПРОДАЖЕ!» и ссылку, где купить.
+- Следом присылает PDF страницы: видно, что именно было в продаже.
+- Пока билеты есть, напоминает раз в час.
+- Ведёт себя как живой человек: проверяет не ровно раз в минуту, иногда пропускает заход, а если сайт начинает ругаться, ненадолго отстаёт от него.
 
-## Запуск на сервере (Docker, x86_64)
+## Как запустить у себя
+
+Нужен сервер на Linux (x86_64) с Docker.
+
+1. Создайте бота в Telegram: напишите [@BotFather](https://t.me/BotFather) команду `/newbot` и получите токен.
+2. Напишите своему боту любое сообщение, затем откройте `https://api.telegram.org/bot<ТОКЕН>/getUpdates` и найдите там `"chat":{"id": ...}`.
+3. Запустите:
+
 ```bash
-cp .env.example .env
+git clone <ссылка на этот репозиторий> && cd korzh-dancefloor-hunter
+cp .env.example .env            # впишите TG_TOKEN и TG_CHAT_ID
 docker compose up -d --build
-docker compose run --rm monitor --test-notify
-docker compose run --rm monitor --once
-docker compose logs -f
+docker compose run --rm monitor --test-notify   # должно прийти тестовое сообщение
+docker compose logs -f                          # смотреть, что происходит
 ```
-Данные (состояние, профиль Chrome, снимки страниц, отладочные дампы) лежат в `./data`.
 
-Код смонтирован в контейнер томом (`./app:/app/app:ro`), поэтому для обновления пересобирать образ не нужно:
+Обновить код без пересборки образа:
+
 ```bash
-git pull
-docker compose restart
+git pull && docker compose restart
 ```
-Образ весит около 2 ГБ. Перед `docker compose build` на маленьком сервере освободите место (`docker builder prune -af`) и следите за `df -h`.
 
-Основные переменные `.env`: `SITES` (список проверок: `official,iticket,fanaticka,passo,friday`), `INTERVAL_SEC`, `JITTER_MIN_SEC`/`JITTER_MAX_SEC`, `ROUND_SKIP_PROB`, `SITE_SKIP_PROB`, `ONLY_FLOOR`, `REMIND_EVERY_SEC`.
+Образ весит около 2 ГБ, на маленьком сервере перед сборкой стоит освободить место (`docker builder prune -af`).
 
-## Локально (macOS)
+Запустить разок на своём компьютере:
+
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python -m patchright install chrome
 .venv/bin/python -m app.main --once
 ```
 
-## Структура
-- `app/config.py` — URL, ID событий и секторов, настройки из env
-- `app/sites.py` — проверки по сайтам
-- `app/browser.py` — браузер и прохождение Turnstile
-- `app/snapshot.py` — снимок страницы (HTML, PNG, PDF)
-- `app/notify.py` — Telegram и SMTP
-- `app/main.py` — цикл, состояние, логика уведомлений
+## Настройки (`.env`)
+
+| Переменная | Что значит | По умолчанию |
+|---|---|---|
+| `TG_TOKEN`, `TG_CHAT_ID` | куда слать уведомления | — |
+| `SITES` | какие сайты проверять (`official,iticket,fanaticka,passo,friday`) | `official,iticket,fanaticka,passo` |
+| `INTERVAL_SEC` | как часто проверять, секунд | `60` |
+| `JITTER_MIN_SEC` / `JITTER_MAX_SEC` | случайный сдвиг интервала | `5` / `10` |
+| `ROUND_SKIP_PROB` / `SITE_SKIP_PROB` | как часто пропускать проверку | `0.08` / `0.1` |
+| `ONLY_FLOOR` | `1` — писать только про танцпол, `0` — ещё про старт, ошибки и т. п. | `1` |
+| `REMIND_EVERY_SEC` | как часто напоминать, пока билеты есть | `3600` |
+
+Можно продублировать уведомления на почту: `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_TO`.
+
+## Как устроено внутри
+
+- `app/sites.py` — проверка каждого сайта. iticket и fanaticka проверяются через их открытые API, passo — через настоящий браузер (там Cloudflare), maxkorzh.asia — простым запросом страницы.
+- `app/browser.py` — Chrome через [patchright](https://github.com/Kaliiiiiiiiii-Vinyzu/patchright) под Xvfb и клик по чекбоксу Cloudflare Turnstile.
+- `app/snapshot.py` — сохранение страницы в HTML, PNG и PDF.
+- `app/notify.py` — Telegram (с повторами и очередью, если связь пропала) и почта.
+- `app/main.py` — главный цикл и решение, о чём сообщать.
+- `app/config.py` — адреса, номера секторов и настройки.
+- `data/` — состояние, профиль браузера и снимки страниц (в git не попадает).
+
+## Честно
+
+Бот ничего не покупает сам, он только смотрит и сообщает. Покупать всё равно придётся руками, и надо успеть быстрее всех. Увидимся на танцполе! 🎶
+
+## Лицензия
+
+[MIT](LICENSE) — берите, меняйте, ловите билеты на своих артистов.

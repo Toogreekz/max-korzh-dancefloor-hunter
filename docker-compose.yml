@@ -1,0 +1,19 @@
+services:
+  monitor:
+    build: .
+    image: maxkorzh-monitor
+    pull_policy: never
+    container_name: maxkorzh-monitor
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+      - ./app:/app/app:ro
+    shm_size: "512mb"
+    mem_limit: 700m
+    init: true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
